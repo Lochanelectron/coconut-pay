@@ -1,0 +1,1 @@
+"""Coconut Pay backend application."""
