@@ -75,3 +75,16 @@ h1 { color: var(--coconut-brown-dark); margin: 8px 0; }
 table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 th, td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; white-space: nowrap; }
 th { background: #f5efe0; }
+
+@keyframes wobble {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+svg[aria-label="Coconut mascot"] { animation: wobble 2.5s ease-in-out infinite; }
+
+.btn { transition: transform 0.1s ease, box-shadow 0.1s ease; box-shadow: 0 3px 0 rgba(74, 46, 22, 0.35); }
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(74, 46, 22, 0.35); }
+
+h1 { letter-spacing: -0.5px; }
+.card { box-shadow: 0 4px 0 rgba(74, 46, 22, 0.12); }
+.status-message { background: white; border-radius: 12px; padding: 12px; border: 2px solid var(--palm-green); }
