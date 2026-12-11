@@ -17,7 +17,7 @@ export default function Landing() {
         <Link to="/operator" className="btn btn-dark">📊 Operator dashboard</Link>
 
         <BackendStatus />
-        <p className="muted" style={{ fontSize: "0.75rem" }}>Psst: drag the coconuts, or tap empty space for more.</p>
+        <p style={{ fontSize: "0.85rem", color: "#4a2e16", fontWeight: 600 }}>Psst: drag the coconuts, or tap empty space for more.</p>
       </div>
     </>
   );
