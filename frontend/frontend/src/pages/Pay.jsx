@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { quotePaymentIntent, confirmPaymentIntent } from "../services/apiClient";
 import { formatMoney, formatRate } from "../utils/format";
+import SlideToConfirm from "../components/SlideToConfirm";
 
 export default function Pay() {
   const { intentId } = useParams();
   const navigate = useNavigate();
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     quotePaymentIntent(intentId)
@@ -16,15 +16,16 @@ export default function Pay() {
       .catch((err) => setError(err.message));
   }, [intentId]);
 
+  // Called when the customer slides. Throwing sends the thumb back to the start.
   async function handleConfirm() {
-    setConfirming(true);
     setError("");
     try {
       const result = await confirmPaymentIntent(intentId);
-      navigate(`/result/${result.transaction_id}`);
+      setTimeout(() => navigate(`/result/${result.transaction_id}`), 900); // let "Paid ✓" show
+      return result;
     } catch (err) {
       setError(err.message);
-      setConfirming(false);
+      throw err;
     }
   }
 
@@ -55,9 +56,13 @@ export default function Pay() {
         <div className="row total"><span>Total payable</span><strong>{formatMoney(quote.total_payable, quote.source_currency)}</strong></div>
       </div>
 
-      <button className="btn btn-primary" onClick={handleConfirm} disabled={confirming}>
-        {confirming ? "Processing…" : "Confirm simulated payment"}
-      </button>
+      <SlideToConfirm
+        label={`Slide to pay ${formatMoney(quote.total_payable, quote.source_currency)}`}
+        confirmingLabel="Cracking open…"
+        doneLabel="Paid ✓ (simulated)"
+        onConfirm={handleConfirm}
+        resetAfter={null}
+      />
       {error && <p className="error-text">{error}</p>}
       <Link to="/" className="btn">Cancel</Link>
     </div>
