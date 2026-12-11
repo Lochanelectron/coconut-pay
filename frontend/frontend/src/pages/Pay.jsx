@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { quotePaymentIntent, confirmPaymentIntent } from "../services/apiClient";
 import { formatMoney, formatRate } from "../utils/format";
-import SlideToConfirm from "../components/SlideToConfirm";
+
+import SlideToConfirm from "@/components/kokonutui/slide-to-confirm";
 
 export default function Pay() {
   const { intentId } = useParams();
