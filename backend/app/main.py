@@ -1,50 +1,131 @@
-from fastapi import FastAPI
+import os
+import sqlite3
+import json
+from contextlib import contextmanager
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from uuid import uuid4
+from typing import Literal
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
-app = FastAPI(
-    title="Coconut Pay",
-    description=(
-        "Cross-border payment orchestration "
-        "and financial network digital twin"
-    ),
-    version="0.1.0",
-)
+app = FastAPI(title='Coconut Pay', version='0.2.0')
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv('CORS_ORIGINS','http://localhost:5173,http://127.0.0.1:5173').split(','), allow_methods=['GET','POST'], allow_headers=['*'])
+DB = os.getenv('COCONUT_DB','coconut.db')
+RATE = Decimal('62.5')
 
+def now(): return datetime.now(timezone.utc)
+def money(x): return Decimal(x).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+def num(x): return float(x)
 
-@app.get("/")
-def home():
-    return {
-        "name": "Coconut Pay",
-        "message": "The coconut is alive!",
-        "version": "0.1.0",
-    }
+@contextmanager
+def db():
+    con = sqlite3.connect(DB, timeout=15)
+    try:
+        con.execute('CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, body TEXT NOT NULL, PRIMARY KEY(kind,id))')
+        con.commit()
+        con.execute('BEGIN IMMEDIATE')
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally: con.close()
 
+def read(c,k,i):
+    row=c.execute('SELECT body FROM records WHERE kind=? AND id=?',(k,i)).fetchone()
+    return json.loads(row[0]) if row else None
 
-@app.get("/health")
-def health():
-    return {
-        "status": "healthy",
-        "mode": "simulation",
-        "real_payments_enabled": False,
-    }
+def save(c,k,i,obj):
+    c.execute('INSERT INTO records VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body',(k,i,json.dumps(obj)))
 
+def require(c,k,i):
+    obj=read(c,k,i)
+    if obj is None: raise HTTPException(404,'Record not found')
+    return obj
 
-@app.get("/api/corridors")
-def supported_corridors():
-    return {
-        "corridors": [
-            {
-                "source": "India",
-                "destination": "Singapore",
-                "source_currency": "INR",
-                "destination_currency": "SGD",
-                "acceptance_methods": ["QR", "NFC"],
-            },
-            {
-                "source": "Singapore",
-                "destination": "India",
-                "source_currency": "SGD",
-                "destination_currency": "INR",
-                "acceptance_methods": ["QR", "NFC"],
-            },
-        ]
-    }
+class Intent(BaseModel):
+    merchant_name: str = Field(min_length=1,max_length=100)
+    merchant_country: Literal['SG','IN']
+    amount: Decimal = Field(gt=0,max_digits=12,decimal_places=2)
+    currency: Literal['SGD','INR']
+
+@app.get('/')
+def home(): return {'name':'Coconut Pay','message':'The coconut is alive!','version':'0.2.0'}
+@app.get('/health')
+def health(): return {'status':'healthy','mode':'simulation','real_payments_enabled':False}
+@app.get('/api/corridors')
+def corridors():
+    return {'corridors':[{'source':a,'destination':b,'source_currency':x,'destination_currency':y,'acceptance_methods':['QR','NFC']} for a,b,x,y in [('India','Singapore','INR','SGD'),('Singapore','India','SGD','INR')]]}
+
+@app.post('/api/payment-intents',status_code=201)
+def create(p:Intent):
+    if p.currency != {'SG':'SGD','IN':'INR'}[p.merchant_country]: raise HTTPException(400,'Country and currency mismatch')
+    if not p.merchant_name.strip(): raise HTTPException(400,'Merchant name required')
+    i=str(uuid4()); obj={**p.model_dump(mode='json'),'merchant_name':p.merchant_name.strip(),'amount':num(p.amount),'id':i,'status':'CREATED'}
+    with db() as c: save(c,'intent',i,obj)
+    return obj
+
+@app.get('/api/payment-intents/{id}')
+def get_intent(id:str):
+    with db() as c: return require(c,'intent',id)
+
+@app.post('/api/payment-intents/{id}/quote')
+def quote(id:str):
+    with db() as c:
+        p=require(c,'intent',id)
+        if read(c,'confirmation',id): raise HTTPException(409,'Already confirmed')
+        existing=read(c,'quote',id)
+        if existing and datetime.fromisoformat(existing['expires_at'])>now(): return existing
+        rate=RATE if p['currency']=='SGD' else 1/RATE
+        converted=money(Decimal(str(p['amount']))*rate)
+        if converted<=0: raise HTTPException(400,'Amount too small after conversion')
+        fee=money(converted*Decimal('0.004'))
+        q={'intent_id':id,'merchant_name':p['merchant_name'],'merchant_amount':p['amount'],'merchant_currency':p['currency'],'source_currency':'INR' if p['currency']=='SGD' else 'SGD','exchange_rate':num(rate),'converted_amount':num(converted),'service_fee':num(fee),'total_payable':num(converted+fee),'expires_at':(now()+timedelta(minutes=5)).isoformat()}
+        save(c,'quote',id,q); return q
+
+@app.post('/api/payment-intents/{id}/confirm')
+def confirm(id:str):
+    with db() as c:
+        p=require(c,'intent',id)
+        old=read(c,'confirmation',id)
+        if old: return old
+        q=read(c,'quote',id)
+        if not q or datetime.fromisoformat(q['expires_at'])<=now(): raise HTTPException(409,'Request a fresh quote before confirming')
+        routes=[('SIM_A',True,Decimal('0.003'),1200),('SIM_B',True,Decimal('0.002'),800),('SIM_C',False,Decimal('0.001'),500)]
+        provider,_,cost_rate,_=min((r for r in routes if r[1]),key=lambda r:(r[2],r[3]))
+        tid=str(uuid4()); t={'id':tid,'intent_id':id,'merchant_name':p['merchant_name'],'source_amount':q['total_payable'],'source_currency':q['source_currency'],'dest_amount':p['amount'],'dest_currency':p['currency'],'exchange_rate':q['exchange_rate'],'service_fee':q['service_fee'],'provider':provider,'status':'PROCESSING','created_at':now().isoformat()}
+        save(c,'transaction',tid,t)
+        save(c,'cost',tid,{'amount':num(money(Decimal(str(q['converted_amount']))*cost_rate))})
+        result={'transaction_id':tid,'status':'PROCESSING'}
+        save(c,'confirmation',id,result); p['status']='PROCESSING'; save(c,'intent',id,p)
+        return result
+
+def advance(c,t):
+    if t['status'] in ('PROCESSING','SETTLING'):
+        elapsed=(now()-datetime.fromisoformat(t['created_at'])).total_seconds()
+        status='COMPLETED' if elapsed>=2 else 'SETTLING' if elapsed>=1 else 'PROCESSING'
+        t['status']=status; save(c,'transaction',t['id'],t)
+        p=require(c,'intent',t['intent_id']); p['status']=status; save(c,'intent',p['id'],p)
+    return t
+
+def all_transactions(c):
+    rows=c.execute("SELECT body FROM records WHERE kind='transaction'").fetchall()
+    return sorted([advance(c,json.loads(r[0])) for r in rows],key=lambda t:t['created_at'],reverse=True)
+
+@app.get('/api/transactions/{id}')
+def transaction(id:str):
+    with db() as c: return advance(c,require(c,'transaction',id))
+@app.get('/api/transactions')
+def transactions():
+    with db() as c: return all_transactions(c)
+@app.get('/api/analytics/summary')
+def analytics():
+    with db() as c:
+        ts=all_transactions(c); done=[t for t in ts if t['status']=='COMPLETED']
+        def sgd(value,currency): return Decimal(str(value))/(RATE if currency=='INR' else 1)
+        volume=sum((sgd(t['dest_amount'],t['dest_currency']) for t in done),Decimal(0))
+        fees=sum((sgd(t['service_fee'],t['source_currency']) for t in done),Decimal(0))
+        costs=sum((sgd(require(c,'cost',t['id'])['amount'],t['source_currency']) for t in done),Decimal(0))
+        return {'total_transactions':len(ts),'successful_transactions':len(done),'failed_transactions':sum(t['status']=='FAILED' for t in ts),'total_volume_sgd':num(money(volume)),'service_fee_revenue_sgd':num(money(fees)),'provider_costs_sgd':num(money(costs)),'contribution_margin_sgd':num(money(fees-costs))}
