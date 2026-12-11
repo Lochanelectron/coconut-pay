@@ -15,6 +15,18 @@ function drawCoconut(ctx, body) {
   ctx.lineWidth = 3;
   ctx.strokeStyle = "#4a2e16";
   ctx.stroke();
+  
+    // green leaves on top (same as the mascot)
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.82);
+  ctx.quadraticCurveTo(-r * 0.2, -r * 1.25, -r * 0.55, -r * 1.12);
+  ctx.moveTo(0, -r * 0.82);
+  ctx.quadraticCurveTo(r * 0.2, -r * 1.3, r * 0.6, -r * 1.12);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#2f6b3a";
+  ctx.lineCap = "round";
+  ctx.stroke();
+
   // eyes
   ctx.fillStyle = "#fff";
   ctx.beginPath();
