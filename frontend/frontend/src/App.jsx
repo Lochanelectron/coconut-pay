@@ -1,7 +1,10 @@
 import { Routes, Route } from "react-router-dom";
 import SimulationBanner from "./components/SimulationBanner";
 import Landing from "./pages/Landing";
-import Placeholder from "./pages/Placeholder";
+import Merchant from "./pages/Merchant";
+import Pay from "./pages/Pay";
+import Result from "./pages/Result";
+import Operator from "./pages/Operator";
 
 export default function App() {
   return (
@@ -9,10 +12,10 @@ export default function App() {
       <SimulationBanner />
       <Routes>
         <Route path="/" element={<Landing />} />
-        <Route path="/merchant" element={<Placeholder title="Merchant" />} />
-        <Route path="/pay/:intentId" element={<Placeholder title="Customer payment" />} />
-        <Route path="/result/:transactionId" element={<Placeholder title="Transaction result" />} />
-        <Route path="/operator" element={<Placeholder title="Operator dashboard" />} />
+        <Route path="/merchant" element={<Merchant />} />
+        <Route path="/pay/:intentId" element={<Pay />} />
+        <Route path="/result/:transactionId" element={<Result />} />
+        <Route path="/operator" element={<Operator />} />
       </Routes>
     </>
   );
