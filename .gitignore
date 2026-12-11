@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Coconut Pay local databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Frontend
+node_modules/
+dist/
+
+# Environment configuration
+.env
+.env.*
+!.env.example
