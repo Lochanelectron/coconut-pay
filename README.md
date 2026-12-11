@@ -8,8 +8,8 @@ Digital Twin.
 
 ## Core Features
 
-- India to Singapore payments
-- Singapore to India payments
+- India to Singapore payments (NOTE = For initial prototyping, later we're gonna expand the countries)
+- Singapore to India payments (NOTE = For initial prototyping, later we're gonna expand the countries)
 - QR and NFC acceptance
 - Intelligent payment routing
 - Multi-provider orchestration
