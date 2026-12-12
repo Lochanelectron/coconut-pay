@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from typing import Literal
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -246,3 +246,8 @@ def intelligence_simulate(scenario: Literal['normal','rush','outage','shortage']
                    'pending':p['pending'],'capacity':p['capacity'],'online':p['online']}
                   for p in providers(c)]
     return simulate(scenario,snapshot=snapshot)
+
+@app.get('/api/intelligence/fx-stress')
+def intelligence_fx_stress(amount: float=Query(1000,gt=0,le=1000000), horizon: int=Query(1,ge=1,le=30)):
+    from .fx_stress import stress
+    return stress(amount,horizon)
