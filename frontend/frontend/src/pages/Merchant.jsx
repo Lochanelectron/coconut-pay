@@ -93,7 +93,7 @@ const [name, setName] = useState(getMerchantName() || "Kopi Corner");
           </div>
           <p className="url-text">{payUrl}</p>
           <button className="btn" onClick={copyUrl}>{copied ? "Copied ✓" : "Copy payment URL"}</button>
-          <Link to={`/pay/${intent.id}`} className="btn btn-primary">Open as customer</Link>
+          <p className="muted">Ask your customer to scan the QR code or share the payment URL.</p>
 
           <div className="nfc-box">
             <strong>NFC (preview only)</strong>
