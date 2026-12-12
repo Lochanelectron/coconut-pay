@@ -130,11 +130,13 @@ def create(p:Intent, request: Request):
     i=str(uuid4()); obj={**p.model_dump(mode='json'),'merchant_name':p.merchant_name.strip(),'amount':num(p.amount),'id':i,'status':'CREATED'}
     if merchant: obj['merchant_user_id']=merchant['id']
     with db() as c: save(c,'intent',i,obj)
-    return obj
+    return {k:v for k,v in obj.items() if k != 'merchant_user_id'}
 
 @app.get('/api/payment-intents/{id}')
 def get_intent(id:str):
-    with db() as c: return require(c,'intent',id)
+    with db() as c:
+        p=require(c,'intent',id)
+        return {k:v for k,v in p.items() if k != 'merchant_user_id'}
 
 @app.post('/api/payment-intents/{id}/quote')
 def quote(id:str):
@@ -236,7 +238,8 @@ def transaction(id:str, request: Request):
         t=require(c,'transaction',id)
         if user and user['id'] not in (t.get('customer_user_id'),t.get('merchant_user_id')):
             raise HTTPException(403,'Transaction belongs to another account')
-        return advance(c,t)
+        t=advance(c,t)
+        return {k:v for k,v in t.items() if k not in ('customer_user_id','merchant_user_id')}
 @app.get('/api/transactions')
 def transactions(merchant_name: str | None = None):
     with db() as c:
