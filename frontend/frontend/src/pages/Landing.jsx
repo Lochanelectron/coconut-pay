@@ -1,7 +1,6 @@
 import TypewriterTitle from "@/components/kokonutui/type-writer";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createPaymentIntent } from "../services/apiClient";
 import Mascot from "../components/Mascot";
 import BackendStatus from "../components/BackendStatus";
 import CoconutRain from "../components/CoconutRain";
@@ -14,20 +13,13 @@ const TAGLINES = [
 
 export default function Landing() {
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+  const [paymentLink, setPaymentLink] = useState("");
   const [error, setError] = useState("");
-  async function startDemo() {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const intent = await createPaymentIntent({ merchant_name: "Coconut Demo Cafe", merchant_country: "SG", amount: 15, currency: "SGD" });
-      navigate(`/pay/${intent.id}`);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
+  function openPayment(event) {
+    event.preventDefault();
+    const match = paymentLink.trim().match(/^(?:https?:\/\/[^/]+)?\/pay\/([0-9a-f-]{36})\/?$/i) || paymentLink.trim().match(/^([0-9a-f-]{36})$/i);
+    if (!match) { setError("Enter a merchant payment link or payment ID."); return; }
+    navigate(`/pay/${match[1]}`);
   }
   return (
     <>
@@ -39,9 +31,13 @@ export default function Landing() {
           <TypewriterTitle sequences={TAGLINES} deleteMode="select" typos={0.03} typingSpeed={45} textClassName="tw-text" />
         </div>
 
-        <button type="button" onClick={startDemo} disabled={busy} className="btn btn-primary">{busy ? "Creating demo…" : "🥥 Start demo payment"}</button>
-        <p>Try a simulated SGD 15 payment, or scan a merchant QR to pay a specific request.</p>
-        {error && <p className="error-text" role="alert">{error}</p>}
+        <form onSubmit={openPayment} style={{ pointerEvents: "auto", width: "100%" }}>
+          <label htmlFor="payment-link">Pay a merchant</label>
+          <input id="payment-link" value={paymentLink} onChange={e => { setPaymentLink(e.target.value); setError(""); }} placeholder="Paste merchant payment link or ID" required style={{ width: "100%", padding: "12px", margin: "8px 0" }} />
+          <button type="submit" className="btn btn-primary">🥥 Open payment request</button>
+          {error && <p className="error-text" role="alert">{error}</p>}
+        </form>
+        <p>Scan a merchant QR with your phone camera, tap a configured NFC tag, or paste the payment link. Settlement is simulated.</p>
         <Link to="/merchant" className="btn">🏪 Merchant mode</Link>
         <Link to="/operator" className="btn btn-dark">📊 Operator dashboard</Link>
 
