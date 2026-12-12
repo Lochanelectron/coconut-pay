@@ -227,8 +227,16 @@ def all_transactions(c):
     return sorted([advance(c,json.loads(r[0])) for r in rows],key=lambda t:t['created_at'],reverse=True)
 
 @app.get('/api/transactions/{id}')
-def transaction(id:str):
-    with db() as c: return advance(c,require(c,'transaction',id))
+def transaction(id:str, request: Request):
+    user = None
+    if os.getenv('COCONUT_GOOGLE_CLIENT_ID'):
+        from .accounts import current_user
+        user = current_user(request)
+    with db() as c:
+        t=require(c,'transaction',id)
+        if user and user['id'] not in (t.get('customer_user_id'),t.get('merchant_user_id')):
+            raise HTTPException(403,'Transaction belongs to another account')
+        return advance(c,t)
 @app.get('/api/transactions')
 def transactions(merchant_name: str | None = None):
     with db() as c:
