@@ -86,7 +86,7 @@ export default function AccountGate({ children, required = false }) {
         </form>
       )}
       {notice && <div className="account-panel"><p className="error-text">{notice}</p></div>}
-      {(!required || state?.user || state?.enabled === false) && children}
+      {(!required || state?.user) && children}
       {required && state?.enabled === false && (
         <p className="account-panel">Accounts are not configured yet. <Link to="/">Return home</Link></p>
       )}
