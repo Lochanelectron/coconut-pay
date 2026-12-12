@@ -67,6 +67,7 @@ export default function AccountGate({ children, required = false }) {
         </div>
       )}
       {login && (
+        <main className="account-login-screen">
         <form className="account-panel account-form" onSubmit={submit}>
           <strong>{mode === "login" ? "Sign in" : "Create an account"}</strong>
           <p>One account works for both customer and merchant.</p>
@@ -83,14 +84,16 @@ export default function AccountGate({ children, required = false }) {
             onClick={() => { setMode(mode === "login" ? "signup" : "login"); setNotice(""); }}>
             {mode === "login" ? "New here? Create account" : "Already have an account? Sign in"}
           </button>
+          <p className="account-notice" role="status" aria-live="polite">{notice}</p>
         </form>
+        </main>
       )}
-      {notice && <div className="account-panel"><p className="error-text">{notice}</p></div>}
-      {(!required || state?.user) && children}
+      {!login && notice && <div className="account-panel"><p className="error-text">{notice}</p></div>}
+      {(state?.user || (!required && state?.enabled === false)) && children}
       {required && state?.enabled === false && (
         <p className="account-panel">Accounts are not configured yet. <Link to="/">Return home</Link></p>
       )}
-      {required && !state && !notice && <div className="account-panel">Checking account…</div>}
+      {!state && !notice && <div className="account-login-screen"><div className="account-panel">Checking account…</div></div>}
     </>
   );
 }
