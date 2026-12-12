@@ -199,3 +199,45 @@ h1 { letter-spacing: -0.5px; }
 .stat { background: white; border: 1px solid #e6dcc3; border-left: 5px solid #2f6b3a; border-radius: 10px; padding: 14px; text-align: left; }
 .stat-label { font-size: 0.78rem; color: #85775f; font-weight: 600; text-transform: uppercase; }
 .stat-value { font-size: 1.6rem; font-weight: 700; }
+
+/* Responsive, viewport-centred landing. Typewriter uses a single stable grid cell
+   so the cursor can type without shifting the heading or overflowing phones. */
+.landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100dvh - 40px);
+  width: 100%;
+}
+.landing .btn { flex-shrink: 0; }
+.landing .tagline-slot {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: 0 2px;
+  text-align: center;
+}
+.landing .tagline-slot .tw-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(0.97rem, 4.5vw, 1.2rem) !important;
+  line-height: 1.35;
+}
+.landing .tagline-slot .tw-text > span {
+  grid-column: 1;
+  grid-row: 1;
+  text-align: center;
+  width: 100%;
+  min-width: 0;
+}
+@media (max-height: 650px) {
+  .landing { justify-content: flex-start; min-height: 0; }
+}
