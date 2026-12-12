@@ -1,7 +1,7 @@
 name: Supabase account integration checks
 on:
   push:
-    branches: [feature/supabase-auth]
+    branches: [feature/supabase-auth, feature/clerk-inspired-auth-ui]
   workflow_dispatch:
 
 jobs:
