@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import Mascot from "../components/Mascot";
-import BackendStatus from "../components/BackendStatus";
 import CoconutRain from "../components/CoconutRain";
 import TypewriterTitle from "@/components/kokonutui/type-writer";
 
@@ -24,7 +23,6 @@ export default function Landing() {
         <Link to="/customer" className="btn btn-primary">🥥 I'm a customer</Link>
         <Link to="/merchant" className="btn">🏪 I'm a merchant</Link>
 
-        <BackendStatus />
         <p style={{ fontSize: "0.85rem", color: "#4a2e16", fontWeight: 600 }}>
           Psst: drag the coconuts, or tap empty space for more.
         </p>
