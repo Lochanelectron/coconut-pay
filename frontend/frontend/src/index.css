@@ -266,3 +266,34 @@ h1 { letter-spacing: -0.5px; }
   cursor: pointer; border: 1px solid #6b4423; border-radius: 9px;
   color: #4a2e16; background: white; padding: 6px 12px;
 }
+
+
+/* Dedicated authentication viewport: never mount the animated landing until
+   an account is signed in, and keep the form stable as messages change. */
+.account-login-screen {
+  min-height: calc(100dvh - 40px);
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 32px) 12px;
+  position: relative;
+  z-index: 3;
+}
+.account-login-screen > .account-panel {
+  margin: 0 auto;
+}
+.account-login-screen .account-form {
+  width: min(100%, 420px);
+  gap: 12px;
+  box-shadow: 0 8px 25px rgba(74, 46, 22, 0.10);
+}
+.account-login-screen .account-form > strong { font-size: 1.35rem; }
+.account-login-screen .account-form label { margin-bottom: -5px; }
+.account-login-screen .account-notice {
+  min-height: 2.5em;
+  font-size: 0.84rem;
+  line-height: 1.25;
+  color: #8a1f1f;
+}
+@media (max-height: 540px) {
+  .account-login-screen { min-height: 0; place-items: start center; }
+}
