@@ -181,3 +181,6 @@ h1 { letter-spacing: -0.5px; }
 .landing { position: relative; z-index: 1; pointer-events: none; }
 .landing .btn, .landing a { pointer-events: auto; }
 .sim-banner { position: relative; z-index: 2; }
+.tagline-slot { min-height: 3rem; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; }
+.tagline-slot > div { font-family: "Baloo 2", "Inter", sans-serif; color: #4a2e16; }
+.tagline-slot .tw-text { font-size: 1.15rem !important; font-weight: 700; line-height: 1.3; }
