@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getTransaction } from "../services/apiClient";
+import { getAccountHistory } from "../services/apiClient";
 import { formatMoney } from "../utils/format";
-import { getMyTransactionIds } from "../utils/session";
 
 export default function History({ role }) {
   const navigate = useNavigate();
@@ -11,14 +10,12 @@ export default function History({ role }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (isMerchant) {
-      setTxns([]);
-      return;
-    }
-    Promise.all(getMyTransactionIds().map((id) => getTransaction(id).catch(() => null)))
-      .then((results) => setTxns(results.filter(Boolean)))
-      .catch((err) => setError(err.message));
-  }, [isMerchant]);
+    let active = true;
+    getAccountHistory(role)
+      .then((results) => { if (active) setTxns(results); })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [role]);
 
   const done = (txns || []).filter((t) => t.status === "COMPLETED");
   const homePath = isMerchant ? "/merchant" : "/customer";
@@ -31,7 +28,6 @@ export default function History({ role }) {
       {error && <p className="error-text">{error}</p>}
       {!txns && !error && <p>Loading…</p>}
 
-      {isMerchant && <p className="muted">Merchant-wide history is disabled in this public demo until merchant accounts are implemented. Customer payment history remains available on the paying device.</p>}
 
       {txns && (
         <>
@@ -43,8 +39,8 @@ export default function History({ role }) {
           {txns.length === 0 && (
             <p className="muted">
               {isMerchant
-                ? "Merchant-wide history is not available in public demo mode."
-                : "No payments from this device yet."}
+                ? "No received payments yet. Create a request and have a customer scan its QR code."
+                : "No payments from this account yet."}
             </p>
           )}
 
