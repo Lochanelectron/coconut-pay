@@ -1,7 +1,14 @@
+import TypewriterTitle from "@/components/kokonutui/type-writer";
 import { Link } from "react-router-dom";
 import Mascot from "../components/Mascot";
 import BackendStatus from "../components/BackendStatus";
 import CoconutRain from "../components/CoconutRain";
+
+const TAGLINES = [
+  { text: "Hard shell for your liquid cash?", deleteAfter: true, pauseAfter: 900 },
+  { text: "Coconut's got it.", deleteAfter: true, pauseAfter: 1400 },
+  { text: "Same tree, everywhere. So is Coconut Pay.", deleteAfter: false, pauseAfter: 2500 },
+];
 
 export default function Landing() {
   return (
@@ -10,7 +17,15 @@ export default function Landing() {
       <div className="page landing">
         <Mascot size={150} />
         <h1>Coconut Pay</h1>
-        <p className="tagline">Hard shell for your liquid cash? Coconut's got it.</p>
+        <div className="tagline-slot">
+  <TypewriterTitle
+    sequences={TAGLINES}
+    deleteMode="select"
+    typos={0.03}
+    typingSpeed={45}
+    textClassName="tw-text"
+  />
+</div>
 
         <Link to="/pay/demo" className="btn btn-primary">🥥 Start payment</Link>
         <Link to="/merchant" className="btn">🏪 Merchant mode</Link>
