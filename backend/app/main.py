@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -122,16 +122,21 @@ def corridors():
     return {'corridors':[{'source':a,'destination':b,'source_currency':x,'destination_currency':y,'acceptance_methods':['QR','NFC']} for a,b,x,y in [('India','Singapore','INR','SGD'),('Singapore','India','SGD','INR')]]}
 
 @app.post('/api/payment-intents',status_code=201)
-def create(p:Intent):
+def create(p:Intent, request: Request):
     if p.currency != {'SG':'SGD','IN':'INR'}[p.merchant_country]: raise HTTPException(400,'Country and currency mismatch')
     if not p.merchant_name.strip(): raise HTTPException(400,'Merchant name required')
+    from .accounts import current_user
+    merchant=current_user(request) if os.getenv('SUPABASE_URL') else None
     i=str(uuid4()); obj={**p.model_dump(mode='json'),'merchant_name':p.merchant_name.strip(),'amount':num(p.amount),'id':i,'status':'CREATED'}
+    if merchant: obj['merchant_user_id']=merchant['id']
     with db() as c: save(c,'intent',i,obj)
-    return obj
+    return {k:v for k,v in obj.items() if k != 'merchant_user_id'}
 
 @app.get('/api/payment-intents/{id}')
 def get_intent(id:str):
-    with db() as c: return require(c,'intent',id)
+    with db() as c:
+        p=require(c,'intent',id)
+        return {k:v for k,v in p.items() if k != 'merchant_user_id'}
 
 @app.post('/api/payment-intents/{id}/quote')
 def quote(id:str):
@@ -161,17 +166,27 @@ def quote(id:str):
         save(c,'quote',id,q); save(c,'quote_fx',id,provenance); return q
 
 @app.post('/api/payment-intents/{id}/confirm')
-def confirm(id:str):
+def confirm(id:str, request: Request):
+    from .accounts import current_user
+    customer=current_user(request) if os.getenv('SUPABASE_URL') else None
     with db() as c:
         p=require(c,'intent',id)
         old=read(c,'confirmation',id)
-        if old: return old
+        if old:
+            previous=require(c,'transaction',old['transaction_id'])
+            if customer and previous.get('customer_user_id') != customer['id']:
+                raise HTTPException(403, 'Payment belongs to a different customer')
+            return old
         q=read(c,'quote',id)
         if not q or datetime.fromisoformat(q['expires_at'])<=now(): raise HTTPException(409,'Request a fresh quote before confirming')
+        if customer and p.get('merchant_user_id') == customer['id']:
+            raise HTTPException(403, 'You cannot pay your own payment request')
         all_transactions(c)
         tid=str(uuid4())
         provider,cost_rate=reserve_provider(c,p,tid)
         t={'id':tid,'intent_id':id,'merchant_name':p['merchant_name'],'source_amount':q['total_payable'],'source_currency':q['source_currency'],'dest_amount':p['amount'],'dest_currency':p['currency'],'exchange_rate':q['exchange_rate'],'service_fee':q['service_fee'],'provider':provider,'status':'PROCESSING','created_at':now().isoformat()}
+        if customer: t['customer_user_id']=customer['id']
+        if p.get('merchant_user_id'): t['merchant_user_id']=p['merchant_user_id']
         outcome=os.getenv('COCONUT_SIM_OUTCOME','success')
         if outcome not in ('success','failure','timeout_success','timeout_failure'):
             raise HTTPException(503,'Invalid simulation configuration')
@@ -214,8 +229,15 @@ def all_transactions(c):
     return sorted([advance(c,json.loads(r[0])) for r in rows],key=lambda t:t['created_at'],reverse=True)
 
 @app.get('/api/transactions/{id}')
-def transaction(id:str):
-    with db() as c: return advance(c,require(c,'transaction',id))
+def transaction(id:str, request: Request):
+    from .accounts import current_user
+    user=current_user(request) if os.getenv('SUPABASE_URL') else None
+    with db() as c:
+        t=require(c,'transaction',id)
+        if user and user['id'] not in (t.get('customer_user_id'),t.get('merchant_user_id')):
+            raise HTTPException(403, 'Transaction belongs to another account')
+        updated=advance(c,t)
+        return {k:v for k,v in updated.items() if k not in ('customer_user_id','merchant_user_id')}
 @app.get('/api/transactions')
 def transactions(merchant_name: str | None = None):
     with db() as c:
@@ -251,3 +273,6 @@ def intelligence_simulate(scenario: Literal['normal','rush','outage','shortage']
 def intelligence_fx_stress(amount: float=Query(1000,gt=0,le=1000000), horizon: int=Query(1,ge=1,le=30)):
     from .fx_stress import stress
     return stress(amount,horizon)
+
+# Load account routes for both local tests and the deployed server.
+from . import accounts  # noqa: E402,F401
