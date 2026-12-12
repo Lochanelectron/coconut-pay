@@ -43,3 +43,4 @@ export const getTransactions = () =>
 
 export const getAnalyticsSummary = () =>
   USE_MOCK ? mock.getAnalyticsSummary() : request("/api/analytics/summary");
+export const getAccountHistory = (role) => request(`/api/account/history?role=${encodeURIComponent(role)}`);
