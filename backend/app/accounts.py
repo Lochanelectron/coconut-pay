@@ -1,6 +1,5 @@
 """Google Identity Services login and persistent dual-role accounts (synthetic demo)."""
 import os
-from datetime import timedelta
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
@@ -56,11 +55,13 @@ def google_login(body: GoogleCredential):
         claims = id_token.verify_oauth2_token(
             body.credential, requests.Request(), os.environ["COCONUT_GOOGLE_CLIENT_ID"]
         )
-    except (ValueError, Exception) as exc:
+    except Exception as exc:
         # Google SDK may raise network errors; do not leak token or diagnostics.
         raise HTTPException(401, "Google identity verification failed") from exc
     if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
         raise HTTPException(401, "Unexpected identity issuer")
+    if claims.get("email_verified") is not True:
+        raise HTTPException(401, "A verified Google email is required")
     sub = claims.get("sub")
     if not isinstance(sub, str) or not sub:
         raise HTTPException(401, "Missing Google subject")
@@ -100,4 +101,4 @@ def account_history(request: Request, role: str = "customer"):
             t = json.loads(row[0])
             if t.get("customer_user_id" if role == "customer" else "merchant_user_id") == user["id"]:
                 owned.append(advance(c, t))
-        return sorted(owned, key=lambda t:t["created_at"], reverse=True)
+        return sorted(({k: v for k, v in t.items() if k not in ("customer_user_id", "merchant_user_id")} for t in owned), key=lambda t:t["created_at"], reverse=True)
