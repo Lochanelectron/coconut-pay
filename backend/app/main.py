@@ -76,8 +76,6 @@ def quote(id:str):
     with db() as c:
         p=require(c,'intent',id)
         if read(c,'confirmation',id): raise HTTPException(409,'Already confirmed')
-        existing=read(c,'quote',id)
-        if existing and datetime.fromisoformat(existing['expires_at'])>now(): return existing
         rate=RATE if p['currency']=='SGD' else 1/RATE
         converted=money(Decimal(str(p['amount']))*rate)
         if converted<=0: raise HTTPException(400,'Amount too small after conversion')
@@ -118,8 +116,10 @@ def all_transactions(c):
 def transaction(id:str):
     with db() as c: return advance(c,require(c,'transaction',id))
 @app.get('/api/transactions')
-def transactions():
-    with db() as c: return all_transactions(c)
+def transactions(merchant_name: str | None = None):
+    with db() as c:
+        ts=all_transactions(c)
+        return [t for t in ts if t['merchant_name']==merchant_name] if merchant_name is not None else ts
 @app.get('/api/analytics/summary')
 def analytics():
     with db() as c:
