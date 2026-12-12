@@ -8,8 +8,9 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from .main import app
 
+public_demo = os.environ.get("COCONUT_PUBLIC_DEMO", "false").lower() == "true"
 password = os.environ.get("COCONUT_DEMO_PASSWORD", "")
-if len(password) < 16:
+if not public_demo and len(password) < 16:
     raise RuntimeError("Set COCONUT_DEMO_PASSWORD to at least 16 characters")
 expected = "Basic " + base64.b64encode(("demo:" + password).encode()).decode()
 dist = Path(__file__).resolve().parents[2] / "frontend" / "frontend" / "dist"
@@ -18,9 +19,15 @@ if not (dist / "index.html").is_file():
 
 @app.middleware("http")
 async def demo_access(request: Request, call_next):
-    if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode()):
+    if not public_demo and not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode()):
         return PlainTextResponse("Demo authentication required", status_code=401,
                                  headers={"WWW-Authenticate": 'Basic realm="Coconut Pay Demo"'})
+    # Public demo exposes only the necessary checkout surface; keep experimental
+    # endpoints and schema browsers private until proper authorization exists.
+    if public_demo and (request.url.path.startswith("/api/intelligence/") or
+                        request.url.path.startswith("/api/analytics/") or
+                        request.url.path in ("/docs", "/redoc", "/openapi.json")):
+        return PlainTextResponse("Not available on public demo", status_code=404)
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         host = request.headers.get("host")
