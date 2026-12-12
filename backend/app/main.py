@@ -65,7 +65,27 @@ def reserve_provider(c,payment,tid):
     eligible=[p for p in providers(c) if p['online'] and p['pending']<p['capacity']
               and p['available_minor'][currency]>=amount]
     if not eligible: raise HTTPException(503,'No eligible simulated provider')
-    p=min(eligible,key=lambda p:Decimal(p['fee_rate']))
+    policy=os.getenv('COCONUT_ROUTING_POLICY','cheapest')
+    if policy not in ('cheapest','ml_assisted'):
+        raise HTTPException(503,'Invalid routing configuration')
+    candidates=[]
+    for route in eligible:
+        queue=route['pending']/route['capacity']
+        ratio=amount/route['available_minor'][currency]
+        candidates.append({'provider':route['id'],'fee':float(route['fee_rate']),
+                           'features':[queue,ratio,1+8*queue]})
+    if policy=='ml_assisted':
+        from .intelligence import model
+        probabilities=model().predict_proba([r['features'] for r in candidates])[:,1]
+        for route,probability in zip(candidates,probabilities):
+            route['predicted_success']=float(probability)
+            route['score']=route['fee']*100+route['features'][2]*.02+1-float(probability)
+        selected=min(candidates,key=lambda r:(r['score'],r['provider']))
+    else:
+        selected=min(candidates,key=lambda r:(r['fee'],r['provider']))
+    p=next(route for route in eligible if route['id']==selected['provider'])
+    save(c,'routing_decision',tid,{'policy':policy,'selected':p['id'],
+         'candidates':candidates,'provenance':'synthetic','created_at':now().isoformat()})
     p['available_minor'][currency]-=amount
     p['pending']+=1
     p['updated_at']=now().isoformat()
