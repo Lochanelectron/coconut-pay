@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getTransactions } from "../services/apiClient";
+import { getTransaction } from "../services/apiClient";
 import { formatMoney } from "../utils/format";
-import { getMyTransactionIds, getMerchantName } from "../utils/session";
+import { getMyTransactionIds } from "../utils/session";
 
 export default function History({ role }) {
   const navigate = useNavigate();
@@ -11,13 +11,12 @@ export default function History({ role }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getTransactions()
-      .then((all) => {
-        const mine = isMerchant
-          ? all.filter((t) => t.merchant_name === getMerchantName())
-          : all.filter((t) => getMyTransactionIds().includes(t.id));
-        setTxns(mine);
-      })
+    if (isMerchant) {
+      setTxns([]);
+      return;
+    }
+    Promise.all(getMyTransactionIds().map((id) => getTransaction(id).catch(() => null)))
+      .then((results) => setTxns(results.filter(Boolean)))
       .catch((err) => setError(err.message));
   }, [isMerchant]);
 
@@ -32,6 +31,8 @@ export default function History({ role }) {
       {error && <p className="error-text">{error}</p>}
       {!txns && !error && <p>Loading…</p>}
 
+      {isMerchant && <p className="muted">Merchant-wide history is disabled in this public demo until merchant accounts are implemented. Customer payment history remains available on the paying device.</p>}
+
       {txns && (
         <>
           <div className="stat-grid">
@@ -42,7 +43,7 @@ export default function History({ role }) {
           {txns.length === 0 && (
             <p className="muted">
               {isMerchant
-                ? "No payments yet. Create a request and pay it as a customer."
+                ? "Merchant-wide history is not available in public demo mode."
                 : "No payments from this device yet."}
             </p>
           )}
