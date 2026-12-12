@@ -1,3 +1,4 @@
+import { rememberTransaction } from "../utils/session";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { quotePaymentIntent, confirmPaymentIntent } from "../services/apiClient";
@@ -22,6 +23,7 @@ export default function Pay() {
     setError("");
     try {
       const result = await confirmPaymentIntent(intentId);
+      rememberTransaction(result.transaction_id);
       setTimeout(() => navigate(`/result/${result.transaction_id}`), 900); // let "Paid ✓" show
       return result;
     } catch (err) {
