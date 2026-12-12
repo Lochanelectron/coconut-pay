@@ -129,3 +129,8 @@ def analytics():
         fees=sum((sgd(t['service_fee'],t['source_currency']) for t in done),Decimal(0))
         costs=sum((sgd(require(c,'cost',t['id'])['amount'],t['source_currency']) for t in done),Decimal(0))
         return {'total_transactions':len(ts),'successful_transactions':len(done),'failed_transactions':sum(t['status']=='FAILED' for t in ts),'total_volume_sgd':num(money(volume)),'service_fee_revenue_sgd':num(money(fees)),'provider_costs_sgd':num(money(costs)),'contribution_margin_sgd':num(money(fees-costs))}
+
+@app.get('/api/intelligence/benchmark')
+def intelligence_benchmark():
+    from .intelligence import benchmark
+    return benchmark()
