@@ -134,3 +134,8 @@ def analytics():
 def intelligence_benchmark():
     from .intelligence import benchmark
     return benchmark()
+
+@app.get('/api/intelligence/simulate')
+def intelligence_simulate(scenario: Literal['normal','rush','outage','shortage']='normal'):
+    from .digital_twin import simulate
+    return simulate(scenario)
