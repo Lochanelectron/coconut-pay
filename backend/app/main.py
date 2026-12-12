@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -122,10 +122,13 @@ def corridors():
     return {'corridors':[{'source':a,'destination':b,'source_currency':x,'destination_currency':y,'acceptance_methods':['QR','NFC']} for a,b,x,y in [('India','Singapore','INR','SGD'),('Singapore','India','SGD','INR')]]}
 
 @app.post('/api/payment-intents',status_code=201)
-def create(p:Intent):
+def create(p:Intent, request: Request):
     if p.currency != {'SG':'SGD','IN':'INR'}[p.merchant_country]: raise HTTPException(400,'Country and currency mismatch')
     if not p.merchant_name.strip(): raise HTTPException(400,'Merchant name required')
+    from .accounts import current_user
+    merchant=current_user(request, required=True) if os.getenv('COCONUT_GOOGLE_CLIENT_ID') else None
     i=str(uuid4()); obj={**p.model_dump(mode='json'),'merchant_name':p.merchant_name.strip(),'amount':num(p.amount),'id':i,'status':'CREATED'}
+    if merchant: obj['merchant_user_id']=merchant['id']
     with db() as c: save(c,'intent',i,obj)
     return obj
 
@@ -161,17 +164,27 @@ def quote(id:str):
         save(c,'quote',id,q); save(c,'quote_fx',id,provenance); return q
 
 @app.post('/api/payment-intents/{id}/confirm')
-def confirm(id:str):
+def confirm(id:str, request: Request):
+    from .accounts import current_user
+    customer=current_user(request, required=True) if os.getenv('COCONUT_GOOGLE_CLIENT_ID') else None
     with db() as c:
         p=require(c,'intent',id)
         old=read(c,'confirmation',id)
-        if old: return old
+        if old:
+            existing=require(c,'transaction',old['transaction_id'])
+            if customer and existing.get('customer_user_id') != customer['id']:
+                raise HTTPException(403,'Payment already confirmed by another customer')
+            return old
         q=read(c,'quote',id)
         if not q or datetime.fromisoformat(q['expires_at'])<=now(): raise HTTPException(409,'Request a fresh quote before confirming')
+        if customer and p.get('merchant_user_id') == customer['id']:
+            raise HTTPException(403,'Cannot pay your own request')
         all_transactions(c)
         tid=str(uuid4())
         provider,cost_rate=reserve_provider(c,p,tid)
         t={'id':tid,'intent_id':id,'merchant_name':p['merchant_name'],'source_amount':q['total_payable'],'source_currency':q['source_currency'],'dest_amount':p['amount'],'dest_currency':p['currency'],'exchange_rate':q['exchange_rate'],'service_fee':q['service_fee'],'provider':provider,'status':'PROCESSING','created_at':now().isoformat()}
+        if customer: t['customer_user_id']=customer['id']
+        if p.get('merchant_user_id'): t['merchant_user_id']=p['merchant_user_id']
         outcome=os.getenv('COCONUT_SIM_OUTCOME','success')
         if outcome not in ('success','failure','timeout_success','timeout_failure'):
             raise HTTPException(503,'Invalid simulation configuration')
