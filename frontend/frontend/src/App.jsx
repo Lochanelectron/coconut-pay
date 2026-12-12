@@ -21,7 +21,7 @@ export default function App() {
         <Route path="/merchant/new" element={<AccountGate required><Merchant /></AccountGate>} />
         <Route path="/merchant/history" element={<AccountGate required><History role="merchant" /></AccountGate>} />
         <Route path="/pay/:intentId" element={<AccountGate required><Pay /></AccountGate>} />
-        <Route path="/result/:transactionId" element={<Result />} />
+        <Route path="/result/:transactionId" element={<AccountGate required><Result /></AccountGate>} />
       </Routes>
     </>
   );
