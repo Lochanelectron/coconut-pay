@@ -272,3 +272,6 @@ def intelligence_simulate(scenario: Literal['normal','rush','outage','shortage']
 def intelligence_fx_stress(amount: float=Query(1000,gt=0,le=1000000), horizon: int=Query(1,ge=1,le=30)):
     from .fx_stress import stress
     return stress(amount,horizon)
+
+# Register identity endpoints on the API app for both tests and deployment.
+from . import accounts  # noqa: E402,F401
