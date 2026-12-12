@@ -2,6 +2,8 @@
 import os
 import secrets
 import base64
+import time
+from collections import deque
 from pathlib import Path
 from fastapi import Request
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -13,6 +15,8 @@ password = os.environ.get("COCONUT_DEMO_PASSWORD", "")
 if not public_demo and len(password) < 16:
     raise RuntimeError("Set COCONUT_DEMO_PASSWORD to at least 16 characters")
 expected = "Basic " + base64.b64encode(("demo:" + password).encode()).decode()
+post_windows = {}
+global_posts = deque()
 dist = Path(__file__).resolve().parents[2] / "frontend" / "frontend" / "dist"
 if not (dist / "index.html").is_file():
     raise RuntimeError("Build frontend first")
@@ -24,10 +28,19 @@ async def demo_access(request: Request, call_next):
                                  headers={"WWW-Authenticate": 'Basic realm="Coconut Pay Demo"'})
     # Public demo exposes only the necessary checkout surface; keep experimental
     # endpoints and schema browsers private until proper authorization exists.
-    if public_demo and (request.url.path.startswith("/api/intelligence/") or
+    if public_demo and (request.url.path == "/api/transactions" or
+                        request.url.path.startswith("/api/intelligence/") or
                         request.url.path.startswith("/api/analytics/") or
                         request.url.path in ("/docs", "/redoc", "/openapi.json")):
         return PlainTextResponse("Not available on public demo", status_code=404)
+    if public_demo and request.method == "POST":
+        tick = time.monotonic()
+        while global_posts and global_posts[0] < tick - 60:
+            global_posts.popleft()
+        if len(global_posts) >= 120:
+            return PlainTextResponse("Demo busy, retry shortly", status_code=429)
+        global_posts.append(tick)
+        # In-process limits are a basic abuse guard, not distributed protection.
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         host = request.headers.get("host")
