@@ -241,3 +241,19 @@ h1 { letter-spacing: -0.5px; }
 @media (max-height: 650px) {
   .landing { justify-content: flex-start; min-height: 0; }
 }
+
+/* Google account bar: compact on phones; roles are chosen per action, not per account. */
+.account-panel {
+  position: relative; z-index: 3; width: min(100% - 24px, 480px);
+  margin: 10px auto; padding: 10px 14px;
+  background: #fffaf0; border: 1px solid #d9c7a6; border-radius: 12px;
+  color: #4a2e16; text-align: center; font-size: 0.88rem;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 10px;
+}
+.account-panel p { margin: 0; }
+.account-signout {
+  border-radius: 8px; padding: 6px 10px; color: #4a2e16;
+  border: 1px solid #6b4423; background: #fff; cursor: pointer;
+}
+.google-login-button { min-height: 40px; display: flex; justify-content: center; width: 100%; }
