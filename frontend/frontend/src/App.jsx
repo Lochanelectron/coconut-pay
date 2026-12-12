@@ -15,9 +15,9 @@ export default function App() {
       <SimulationBanner />
       <Routes>
         <Route path="/" element={<AccountGate><Landing /></AccountGate>} />
-        <Route path="/customer" element={<CustomerHome />} />
+        <Route path="/customer" element={<AccountGate><CustomerHome /></AccountGate>} />
         <Route path="/customer/history" element={<AccountGate required><History role="customer" /></AccountGate>} />
-        <Route path="/merchant" element={<MerchantHome />} />
+        <Route path="/merchant" element={<AccountGate><MerchantHome /></AccountGate>} />
         <Route path="/merchant/new" element={<AccountGate required><Merchant /></AccountGate>} />
         <Route path="/merchant/history" element={<AccountGate required><History role="merchant" /></AccountGate>} />
         <Route path="/pay/:intentId" element={<AccountGate required><Pay /></AccountGate>} />
