@@ -1,3 +1,4 @@
+import { getMerchantName, setMerchantName } from "../utils/session";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -10,7 +11,7 @@ const COUNTRIES = {
 };
 
 export default function Merchant() {
-  const [name, setName] = useState("Kopi Corner");
+const [name, setName] = useState(getMerchantName() || "Kopi Corner");
   const [country, setCountry] = useState("SG");
   const [intent, setIntent] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -27,6 +28,7 @@ export default function Merchant() {
       setError("Enter a merchant name.");
       return;
     }
+    setMerchantName(name.trim());
     setLoading(true);
     try {
       const result = await createPaymentIntent({
@@ -106,7 +108,7 @@ export default function Merchant() {
         </div>
       )}
 
-      <Link to="/" className="btn">Back home</Link>
+      <Link to="/merchant" className="btn">Back</Link>
     </div>
   );
 }
