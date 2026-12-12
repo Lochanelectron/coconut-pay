@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from .main import app
+from . import accounts  # Register Google login and account-owned history endpoints
 
 public_demo = os.environ.get("COCONUT_PUBLIC_DEMO", "false").lower() == "true"
 password = os.environ.get("COCONUT_DEMO_PASSWORD", "")
