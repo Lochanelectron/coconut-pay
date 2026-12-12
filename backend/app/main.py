@@ -74,6 +74,7 @@ def reserve_provider(c,payment,tid):
     return p['id'],Decimal(p['fee_rate'])
 
 def finish_reservation(c,tid,status):
+    if status not in ('COMPLETED','FAILED'): raise ValueError('Nonterminal reservation outcome')
     reservation=read(c,'reservation',tid)
     if not reservation or reservation['status']!='RESERVED': return
     p=require(c,'provider',reservation['provider'])
@@ -136,6 +137,10 @@ def confirm(id:str):
         tid=str(uuid4())
         provider,cost_rate=reserve_provider(c,p,tid)
         t={'id':tid,'intent_id':id,'merchant_name':p['merchant_name'],'source_amount':q['total_payable'],'source_currency':q['source_currency'],'dest_amount':p['amount'],'dest_currency':p['currency'],'exchange_rate':q['exchange_rate'],'service_fee':q['service_fee'],'provider':provider,'status':'PROCESSING','created_at':now().isoformat()}
+        outcome=os.getenv('COCONUT_SIM_OUTCOME','success')
+        if outcome not in ('success','failure','timeout_success','timeout_failure'):
+            raise HTTPException(503,'Invalid simulation configuration')
+        save(c,'provider_execution',tid,{'outcome':outcome})
         save(c,'transaction',tid,t)
         save(c,'cost',tid,{'amount':num(money(Decimal(str(q['converted_amount']))*cost_rate))})
         result={'transaction_id':tid,'status':'PROCESSING'}
@@ -143,12 +148,28 @@ def confirm(id:str):
         return result
 
 def advance(c,t):
-    if t['status'] in ('PROCESSING','SETTLING'):
+    if t['status'] in ('PROCESSING','SETTLING','UNKNOWN'):
         elapsed=(now()-datetime.fromisoformat(t['created_at'])).total_seconds()
-        status='COMPLETED' if elapsed>=2 else 'SETTLING' if elapsed>=1 else 'PROCESSING'
-        if status=='COMPLETED': finish_reservation(c,t['id'],status)
-        t['status']=status; save(c,'transaction',t['id'],t)
-        p=require(c,'intent',t['intent_id']); p['status']=status; save(c,'intent',p['id'],p)
+        execution=read(c,'provider_execution',t['id'])
+        outcome=execution['outcome'] if execution else 'success'
+        status=t['status']
+        if outcome.startswith('timeout_'):
+            if status=='UNKNOWN' and elapsed>=8:
+                status='COMPLETED' if outcome=='timeout_success' else 'FAILED'
+            elif elapsed>=2:
+                status='UNKNOWN'
+        elif elapsed>=2:
+            status='FAILED' if outcome=='failure' else 'COMPLETED'
+        elif elapsed>=1 and outcome=='success':
+            status='SETTLING'
+        if status in ('COMPLETED','FAILED'):
+            finish_reservation(c,t['id'],status)
+        if status!=t['status']:
+            t['status']=status
+            save(c,'transaction',t['id'],t)
+            p=require(c,'intent',t['intent_id'])
+            p['status']=status
+            save(c,'intent',p['id'],p)
     return t
 
 def all_transactions(c):
