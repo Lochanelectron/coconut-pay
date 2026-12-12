@@ -11,7 +11,7 @@ def test_one_user_both_roles_and_private_history(monkeypatch, tmp_path):
     def verify(token, request, audience):
         assert audience == "test-client-id"
         return {"iss":"https://accounts.google.com", "sub":token,
-                "name": "User " + token, "email":token + "@example.test"}
+                "name": "User " + token, "email":token + "@example.test", "email_verified":True}
     monkeypatch.setattr(id_token, "verify_oauth2_token", verify)
     with TestClient(main.app, base_url="https://testserver") as alice, TestClient(main.app, base_url="https://testserver") as bob:
         for client, user in [(alice, "alice-token-with-20-chars"), (bob, "bobby-token-with-20-chars")]:
