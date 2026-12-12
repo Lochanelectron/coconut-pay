@@ -138,12 +138,27 @@ def quote(id:str):
     with db() as c:
         p=require(c,'intent',id)
         if read(c,'confirmation',id): raise HTTPException(409,'Already confirmed')
-        rate=RATE if p['currency']=='SGD' else 1/RATE
+        mode=os.getenv('COCONUT_FX_MODE','fixed')
+        reference=RATE
+        provenance={'mode':'fixed','reference_rate':num(RATE)}
+        if mode=='observed':
+            snapshot=read(c,'fx_snapshot','SGD-INR')
+            if not snapshot:
+                raise HTTPException(503,'FX observations unavailable')
+            age=(now().date()-datetime.fromisoformat(snapshot['latest_date']).date()).days
+            reference=Decimal(str(snapshot['latest_rate']))
+            if not 0<=age<=7 or not reference.is_finite() or reference<=0:
+                raise HTTPException(503,'FX observations invalid or stale')
+            provenance={'mode':'observed','reference_rate':num(reference),
+                        'source':snapshot['source'],'date':snapshot['latest_date']}
+        elif mode!='fixed':
+            raise HTTPException(503,'Invalid FX configuration')
+        rate=reference if p['currency']=='SGD' else 1/reference
         converted=money(Decimal(str(p['amount']))*rate)
         if converted<=0: raise HTTPException(400,'Amount too small after conversion')
         fee=money(converted*Decimal('0.004'))
         q={'intent_id':id,'merchant_name':p['merchant_name'],'merchant_amount':p['amount'],'merchant_currency':p['currency'],'source_currency':'INR' if p['currency']=='SGD' else 'SGD','exchange_rate':num(rate),'converted_amount':num(converted),'service_fee':num(fee),'total_payable':num(converted+fee),'expires_at':(now()+timedelta(minutes=5)).isoformat()}
-        save(c,'quote',id,q); return q
+        save(c,'quote',id,q); save(c,'quote_fx',id,provenance); return q
 
 @app.post('/api/payment-intents/{id}/confirm')
 def confirm(id:str):
@@ -162,6 +177,8 @@ def confirm(id:str):
             raise HTTPException(503,'Invalid simulation configuration')
         save(c,'provider_execution',tid,{'outcome':outcome})
         save(c,'transaction',tid,t)
+        fx=read(c,'quote_fx',id)
+        if fx: save(c,'transaction_fx',tid,fx)
         save(c,'cost',tid,{'amount':num(money(Decimal(str(q['converted_amount']))*cost_rate))})
         result={'transaction_id':tid,'status':'PROCESSING'}
         save(c,'confirmation',id,result); p['status']='PROCESSING'; save(c,'intent',id,p)
