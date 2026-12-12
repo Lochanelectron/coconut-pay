@@ -43,3 +43,5 @@ export const getTransactions = () =>
 
 export const getAnalyticsSummary = () =>
   USE_MOCK ? mock.getAnalyticsSummary() : request("/api/analytics/summary");
+// Both roles share one authenticated Google identity.
+export const getAccountHistory = (role) => request(`/api/account/history?role=${encodeURIComponent(role)}`);
