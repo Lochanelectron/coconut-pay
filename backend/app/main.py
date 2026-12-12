@@ -45,6 +45,47 @@ def require(c,k,i):
     if obj is None: raise HTTPException(404,'Record not found')
     return obj
 
+
+# Synthetic provider balances are separate for each destination currency.
+def providers(c):
+    result=[]
+    for name, online, fee, capacity in [('SIM_A',True,'0.003',100),('SIM_B',True,'0.002',60),('SIM_C',False,'0.001',40)]:
+        p=read(c,'provider',name)
+        if p is None:
+            p={'id':name,'online':online,'fee_rate':fee,'capacity':capacity,'pending':0,
+               'available_minor':{'SGD':1000000,'INR':62500000},
+               'provenance':'synthetic','updated_at':now().isoformat()}
+            save(c,'provider',name,p)
+        result.append(p)
+    return result
+
+def reserve_provider(c,payment,tid):
+    currency=payment['currency']
+    amount=int(money(str(payment['amount']))*100)
+    eligible=[p for p in providers(c) if p['online'] and p['pending']<p['capacity']
+              and p['available_minor'][currency]>=amount]
+    if not eligible: raise HTTPException(503,'No eligible simulated provider')
+    p=min(eligible,key=lambda p:Decimal(p['fee_rate']))
+    p['available_minor'][currency]-=amount
+    p['pending']+=1
+    p['updated_at']=now().isoformat()
+    save(c,'provider',p['id'],p)
+    save(c,'reservation',tid,{'provider':p['id'],'currency':currency,'amount_minor':amount,'status':'RESERVED'})
+    return p['id'],Decimal(p['fee_rate'])
+
+def finish_reservation(c,tid,status):
+    reservation=read(c,'reservation',tid)
+    if not reservation or reservation['status']!='RESERVED': return
+    p=require(c,'provider',reservation['provider'])
+    p['pending']-=1
+    if status=='FAILED':
+        p['available_minor'][reservation['currency']]+=reservation['amount_minor']
+    reservation['status']='CONSUMED' if status=='COMPLETED' else 'RELEASED'
+    p['updated_at']=now().isoformat()
+    save(c,'provider',p['id'],p)
+    save(c,'reservation',tid,reservation)
+
+
 class Intent(BaseModel):
     merchant_name: str = Field(min_length=1,max_length=100)
     merchant_country: Literal['SG','IN']
@@ -91,9 +132,10 @@ def confirm(id:str):
         if old: return old
         q=read(c,'quote',id)
         if not q or datetime.fromisoformat(q['expires_at'])<=now(): raise HTTPException(409,'Request a fresh quote before confirming')
-        routes=[('SIM_A',True,Decimal('0.003'),1200),('SIM_B',True,Decimal('0.002'),800),('SIM_C',False,Decimal('0.001'),500)]
-        provider,_,cost_rate,_=min((r for r in routes if r[1]),key=lambda r:(r[2],r[3]))
-        tid=str(uuid4()); t={'id':tid,'intent_id':id,'merchant_name':p['merchant_name'],'source_amount':q['total_payable'],'source_currency':q['source_currency'],'dest_amount':p['amount'],'dest_currency':p['currency'],'exchange_rate':q['exchange_rate'],'service_fee':q['service_fee'],'provider':provider,'status':'PROCESSING','created_at':now().isoformat()}
+        all_transactions(c)
+        tid=str(uuid4())
+        provider,cost_rate=reserve_provider(c,p,tid)
+        t={'id':tid,'intent_id':id,'merchant_name':p['merchant_name'],'source_amount':q['total_payable'],'source_currency':q['source_currency'],'dest_amount':p['amount'],'dest_currency':p['currency'],'exchange_rate':q['exchange_rate'],'service_fee':q['service_fee'],'provider':provider,'status':'PROCESSING','created_at':now().isoformat()}
         save(c,'transaction',tid,t)
         save(c,'cost',tid,{'amount':num(money(Decimal(str(q['converted_amount']))*cost_rate))})
         result={'transaction_id':tid,'status':'PROCESSING'}
@@ -104,6 +146,7 @@ def advance(c,t):
     if t['status'] in ('PROCESSING','SETTLING'):
         elapsed=(now()-datetime.fromisoformat(t['created_at'])).total_seconds()
         status='COMPLETED' if elapsed>=2 else 'SETTLING' if elapsed>=1 else 'PROCESSING'
+        if status=='COMPLETED': finish_reservation(c,t['id'],status)
         t['status']=status; save(c,'transaction',t['id'],t)
         p=require(c,'intent',t['intent_id']); p['status']=status; save(c,'intent',p['id'],p)
     return t
