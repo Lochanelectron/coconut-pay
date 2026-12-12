@@ -220,6 +220,12 @@ def intelligence_benchmark():
     return benchmark()
 
 @app.get('/api/intelligence/simulate')
-def intelligence_simulate(scenario: Literal['normal','rush','outage','shortage']='normal'):
+def intelligence_simulate(scenario: Literal['normal','rush','outage','shortage']='normal', source: Literal['synthetic','checkout']='synthetic'):
     from .digital_twin import simulate
-    return simulate(scenario)
+    if source=='synthetic': return simulate(scenario)
+    with db() as c:
+        snapshot=[{'name':p['id'],'fee':float(p['fee_rate']),
+                   'liquidity':p['available_minor']['SGD']/100,
+                   'pending':p['pending'],'capacity':p['capacity'],'online':p['online']}
+                  for p in providers(c)]
+    return simulate(scenario,snapshot=snapshot)
